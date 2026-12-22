@@ -40,9 +40,23 @@ class OnnxVisionEngine @Inject constructor(private val detector: OnnxDetector) :
             DetectedBall(-1, center, radius.coerceIn(3f, 40f), isCue, .9f)
         })
         val direction = scene.guideline?.let { guide ->
-            val target = Vec2(guide.centerX(), guide.centerY())
-            (target - cue).normalized().takeIf { (target - cue).length() > 6f }
+            readRegion(bitmap, guide)?.let { (pixels, width, height) ->
+                GuidelineReader.readDirection(pixels, width, height, cue - Vec2(guide.left, guide.top))
+            } ?: run {
+                val target = Vec2(guide.centerX(), guide.centerY())
+                (target - cue).normalized().takeIf { (target - cue).length() > 6f }
+            }
         } ?: return null
+        val power = scene.force?.let { box ->
+            readRegion(bitmap, box)?.let { (pixels, width, height) ->
+                WidgetReader.readPower(pixels, width, height)
+            }
+        }
+        val spin = scene.spin?.let { box ->
+            readRegion(bitmap, box)?.let { (pixels, width, height) ->
+                WidgetReader.readSpin(pixels, width, height)
+            }
+        } ?: 0
         val holes = scene.holes.filter { table.contains(it.x, it.y) }.take(6)
         val pockets = if (holes.size == 6) holes else listOf(
             Vec2(table.left, table.top), Vec2(table.centerX(), table.top), Vec2(table.right, table.top),
@@ -51,8 +65,25 @@ class OnnxVisionEngine @Inject constructor(private val detector: OnnxDetector) :
         val confidence = if (holes.size == 6) .92f else .74f
         return TableObservation(
             Vec2(bitmap.width.toFloat(), bitmap.height.toFloat()),
-            table, pockets, balls, direction, confidence, timestampNanos
+            table, pockets, balls, direction, confidence, timestampNanos, power, spin
         )
+    }
+
+    private fun readRegion(bitmap: Bitmap, box: RectF): Triple<IntArray, Int, Int>? {
+        val left = box.left.toInt().coerceIn(0, bitmap.width - 1)
+        val top = box.top.toInt().coerceIn(0, bitmap.height - 1)
+        val right = box.right.toInt().coerceIn(left + 1, bitmap.width)
+        val bottom = box.bottom.toInt().coerceIn(top + 1, bitmap.height)
+        val width = right - left
+        val height = bottom - top
+        if (width * height > 400_000) return null
+        val pixels = IntArray(width * height)
+        return try {
+            bitmap.getPixels(pixels, 0, width, left, top, width, height)
+            Triple(pixels, width, height)
+        } catch (error: Throwable) {
+            null
+        }
     }
 
     private fun assignStableIds(detections: List<DetectedBall>): List<DetectedBall> {

@@ -62,7 +62,9 @@ class PredictionCoordinator @Inject constructor(
                         val cue = o.balls.firstOrNull { it.cueBall }
                         val direction = o.cueDirection
                         if (cue == null || direction == null) null else {
-                            val speed = settings.calibration.assumedShotSpeed * o.tableBounds.width()
+                            val power = o.powerFraction ?: .5f
+                            val speed = settings.calibration.assumedShotSpeed * o.tableBounds.width() *
+                                (power / .5f).coerceIn(.35f, 2f)
                             val states = o.balls.map { b -> BallState(b.id, b.center, if (b.id == cue.id) direction * speed else Vec2(0f, 0f), b.radius, b.cueBall) }
                             physics.simulate(o.tableBounds, o.pockets, states, settings.mode,
                                 EightBallPoolProfile.physics(settings.calibration, o.tableBounds.width()),
@@ -76,7 +78,11 @@ class PredictionCoordinator @Inject constructor(
                     observation?.balls?.none { it.cueBall } != false -> "Cue ball not identified"
                     observation?.cueDirection == null -> "Cue direction not detected"
                     result == null || result?.segments?.isEmpty() != false -> "No trajectory from current frame"
-                    else -> "${result?.segments?.size ?: 0} trajectory segments ready"
+                    else -> buildString {
+                        append("${result?.segments?.size ?: 0} trajectory segments ready")
+                        observation?.powerFraction?.let { p -> append(" · pwr ${(p * 100).toInt()}%") }
+                        append(" · ").append(spinLabel(observation?.spin ?: 0))
+                    }
                 }
                 val totalMs = (System.nanoTime() - started) / 1_000_000f
                 val rt = Runtime.getRuntime()
@@ -92,5 +98,13 @@ class PredictionCoordinator @Inject constructor(
                 _status.value = "Analysis error: ${error.javaClass.simpleName}"
             } finally { frame.bitmap.recycle() }
         }
+    }
+
+    private fun spinLabel(spin: Int): String = when (spin) {
+        -2 -> "draw 2"
+        -1 -> "draw 1"
+        1 -> "follow 1"
+        2 -> "follow 2"
+        else -> "stun"
     }
 }

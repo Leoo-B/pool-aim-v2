@@ -23,7 +23,9 @@ data class TableObservation(
     val balls: List<DetectedBall>,
     val cueDirection: Vec2?,
     val confidence: Float,
-    val timestampNanos: Long
+    val timestampNanos: Long,
+    val powerFraction: Float? = null,
+    val spin: Int = 0
 )
 
 data class PhysicsConfig(
