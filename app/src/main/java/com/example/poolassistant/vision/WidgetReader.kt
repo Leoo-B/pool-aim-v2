@@ -52,7 +52,7 @@ object WidgetReader {
         val fromStart = bestStart <= lines * 0.12f
         val fromEnd = bestEnd >= lines * 0.88f
         if (!fromStart && !fromEnd) return null
-        val fill = if (fromStart) (bestEnd + 1f) / lines else (lines - bestStart) / lines
+        val fill = if (fromStart) (bestEnd + 1f) / lines else (lines - bestStart) / lines.toFloat()
         return fill.coerceIn(0.05f, 1f)
     }
 
