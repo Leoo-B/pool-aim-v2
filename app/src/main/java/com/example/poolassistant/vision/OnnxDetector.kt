@@ -123,9 +123,8 @@ class OnnxDetector @Inject constructor(@ApplicationContext private val context: 
                 model.outputStream().use { output -> input.copyTo(output) }
             }
         }
-        val options = OrtSession.SessionOptions().apply { setNumThreads(2) }
         return try {
-            OrtEnvironment.getEnvironment().createSession(model.absolutePath, options).also { session = it }
+            env.createSession(model.absolutePath).also { session = it }
         } catch (error: Exception) {
             model.delete()
             null
