@@ -141,30 +141,34 @@ object ShotPredictor {
         maxPoints: Int = 64
     ): List<Vec2> {
         val step = STEP_PX * scale
-        var x = from.x
-        var y = from.y
+        var x = from.x.toDouble()
+        var y = from.y.toDouble()
         val startDir = direction.normalized()
-        var dx = startDir.x
-        var dy = startDir.y
-        var left = budget
+        var dx = startDir.x.toDouble()
+        var dy = startDir.y.toDouble()
+        var left = budget.toDouble()
+        val leftPlane = bounds.left.toDouble()
+        val rightPlane = bounds.right.toDouble()
+        val topPlane = bounds.top.toDouble()
+        val bottomPlane = bounds.bottom.toDouble()
         val points = mutableListOf(from)
         while (left > step && points.size < maxPoints - 1) {
             x += dx * step; y += dy * step; left -= step
-            if (x < bounds.left) {
-                x = bounds.left + (bounds.left - x); dx = -dx
-                points += Vec2(x, y); left *= CUSHION_DECAY.toFloat()
+            if (x < leftPlane) {
+                x = leftPlane + (leftPlane - x); dx = -dx
+                points += Vec2(x.toFloat(), y.toFloat()); left *= CUSHION_DECAY
             }
-            if (x > bounds.right) {
-                x = bounds.right - (x - bounds.right); dx = -dx
-                points += Vec2(x, y); left *= CUSHION_DECAY.toFloat()
+            if (x > rightPlane) {
+                x = rightPlane - (x - rightPlane); dx = -dx
+                points += Vec2(x.toFloat(), y.toFloat()); left *= CUSHION_DECAY
             }
-            if (y < bounds.top) {
-                y = bounds.top + (bounds.top - y); dy = -dy
-                points += Vec2(x, y); left *= CUSHION_DECAY.toFloat()
+            if (y < topPlane) {
+                y = topPlane + (topPlane - y); dy = -dy
+                points += Vec2(x.toFloat(), y.toFloat()); left *= CUSHION_DECAY
             }
-            if (y > bounds.bottom) {
-                y = bounds.bottom - (y - bounds.bottom); dy = -dy
-                points += Vec2(x, y); left *= CUSHION_DECAY.toFloat()
+            if (y > bottomPlane) {
+                y = bottomPlane - (y - bottomPlane); dy = -dy
+                points += Vec2(x.toFloat(), y.toFloat()); left *= CUSHION_DECAY
             }
             val hit = balls.firstOrNull { ball ->
                 if (ball.id == skipId) return@firstOrNull false
@@ -173,11 +177,11 @@ object ShotPredictor {
                 ddx * ddx + ddy * ddy < r * r
             }
             if (hit != null) {
-                points += Vec2(x, y)
+                points += Vec2(x.toFloat(), y.toFloat())
                 return points
             }
         }
-        points += Vec2(x, y)
+        points += Vec2(x.toFloat(), y.toFloat())
         return points
     }
 
