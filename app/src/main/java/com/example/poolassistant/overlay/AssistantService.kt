@@ -22,8 +22,12 @@ import androidx.core.app.NotificationCompat
 import com.example.poolassistant.MainActivity
 import com.example.poolassistant.R
 import com.example.poolassistant.capture.ScreenCaptureController
+import com.example.poolassistant.core.AssistantSettings
+import com.example.poolassistant.core.SimulationResult
+import com.example.poolassistant.core.TableObservation
 import com.example.poolassistant.core.TrajectoryMode
 import com.example.poolassistant.pipeline.PredictionCoordinator
+import com.example.poolassistant.prediction.ShotPrediction
 import com.example.poolassistant.settings.SettingsRepository
 import dagger.hilt.android.AndroidEntryPoint
 import kotlinx.coroutines.*
@@ -52,8 +56,14 @@ class AssistantService : Service() {
         if (!Settings.canDrawOverlays(this)) { stopSelf(); return }
         addLineOverlay(); addBubble()
         scope.launch {
-            combine(settingsRepository.settings, coordinator.observation, coordinator.prediction) { s, o, p -> Triple(s, o, p) }
-                .collect { (s, o, p) -> lineView.settings = s; lineView.observation = o; lineView.result = p }
+            combine(settingsRepository.settings, coordinator.observation, coordinator.prediction, coordinator.shot) { s, o, p, sh -> listOf(s, o, p, sh) }
+                .collect { list ->
+                    @Suppress("UNCHECKED_CAST")
+                    lineView.settings = list[0] as AssistantSettings
+                    lineView.observation = list[1] as TableObservation?
+                    lineView.result = list[2] as SimulationResult?
+                    lineView.shot = list[3] as ShotPrediction?
+                }
         }
     }
 

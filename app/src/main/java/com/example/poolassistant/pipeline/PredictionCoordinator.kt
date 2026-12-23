@@ -4,6 +4,9 @@ import android.graphics.Bitmap
 import android.util.Log
 import com.example.poolassistant.core.*
 import com.example.poolassistant.physics.PhysicsEngine
+import com.example.poolassistant.prediction.Bounds
+import com.example.poolassistant.prediction.ShotPrediction
+import com.example.poolassistant.prediction.ShotPredictor
 import com.example.poolassistant.game.EightBallPoolProfile
 import com.example.poolassistant.settings.SettingsRepository
 import com.example.poolassistant.vision.VisionEngine
@@ -31,6 +34,8 @@ class PredictionCoordinator @Inject constructor(
     private val frames = Channel<Frame>(Channel.CONFLATED, onUndeliveredElement = { it.bitmap.recycle() })
     private val _prediction = MutableStateFlow<SimulationResult?>(null)
     val prediction: StateFlow<SimulationResult?> = _prediction.asStateFlow()
+    private val _shot = MutableStateFlow<ShotPrediction?>(null)
+    val shot: StateFlow<ShotPrediction?> = _shot.asStateFlow()
     private val _observation = MutableStateFlow<TableObservation?>(null)
     val observation: StateFlow<TableObservation?> = _observation.asStateFlow()
     private val _telemetry = MutableStateFlow(PerformanceTelemetry())
@@ -42,7 +47,7 @@ class PredictionCoordinator @Inject constructor(
     fun submit(bitmap: Bitmap, timestampNanos: Long) {
         if (frames.trySend(Frame(bitmap, timestampNanos)).isFailure) bitmap.recycle()
     }
-    fun invalidate() { _observation.value = null; _prediction.value = null; _status.value = "Capture stopped"; vision.resetTracking() }
+    fun invalidate() { _observation.value = null; _prediction.value = null; _shot.value = null; _status.value = "Capture stopped"; vision.resetTracking() }
 
     private suspend fun processLoop() {
         for (frame in frames) {
@@ -73,6 +78,14 @@ class PredictionCoordinator @Inject constructor(
                     }
                 }
                 _prediction.value = result
+                _shot.value = observation?.let { o ->
+                    val cue = o.balls.firstOrNull { it.cueBall }
+                    val direction = o.cueDirection
+                    if (cue == null || direction == null) null else ShotPredictor.predict(
+                        Bounds(o.tableBounds.left, o.tableBounds.top, o.tableBounds.right, o.tableBounds.bottom),
+                        o.pockets, o.balls, cue, direction, o.powerFraction ?: .5f, o.spin
+                    )
+                }
                 _status.value = when {
                     observation == null -> "No valid table or balls detected"
                     observation?.balls?.none { it.cueBall } != false -> "Cue ball not identified"
@@ -80,6 +93,7 @@ class PredictionCoordinator @Inject constructor(
                     result == null || result?.segments?.isEmpty() != false -> "No trajectory from current frame"
                     else -> buildString {
                         append("${result?.segments?.size ?: 0} trajectory segments ready")
+                        _shot.value?.let { s -> append(" · cut ${s.cutAngleDeg.toInt()}° ${s.difficulty}") }
                         observation?.powerFraction?.let { p -> append(" · pwr ${(p * 100).toInt()}%") }
                         append(" · ").append(spinLabel(observation?.spin ?: 0))
                     }
@@ -95,6 +109,7 @@ class PredictionCoordinator @Inject constructor(
                 Log.e("PoolAssistant", "Frame analysis failed", error)
                 _prediction.value = null
                 _observation.value = null
+                _shot.value = null
                 _status.value = "Analysis error: ${error.javaClass.simpleName}"
             } finally { frame.bitmap.recycle() }
         }
